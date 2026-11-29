@@ -1,6 +1,6 @@
 export const schools = [
  [1,'Animus'],[2,'Obchodka'],[3,'Cabajská · stavebná'],
- [4,'Cabajská · potravinárska'],[5,'Cintorínska'],[6,'Červeňova'],
+ [4,'Cabajská · potravinárska'],[5,'Cintorínska'],
  [7,'Veterina'],[8,'GCM'],[9,'Zdravotka'],
  [10,'Fraňa Kráľa'],[11,'Golianka'],[12,'Konzervatórium'],
  [13,'Gastro'],[14,'Nábrežie'],[15,'Polytechnika'],
