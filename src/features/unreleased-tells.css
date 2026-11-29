@@ -107,3 +107,12 @@
 .drop-meta strong { font-size: 21px; overflow-wrap: anywhere; }
 .drop-card[open] .drop-meta .drop-open { visibility: hidden; }
 @media(max-width: 600px) { .tells-feed [data-posts] { grid-template-columns: minmax(0,1fr); } }
+
+.drop-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-items: start; }
+.drop-grid .drop-card { display: block; color: inherit; text-decoration: none; }
+.drop-grid .drop-card:hover { border-color: #e9d6a6; }
+.drop-back { display: inline-block; margin-bottom: 14px; color: #e9d6a6; }
+.tell-release { width: min(100%, 38rem); }
+.tell-release [data-posts] { grid-template-columns: minmax(0,1fr); }
+.release-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media(max-width: 600px) { .drop-grid { grid-template-columns: minmax(0,1fr); } }

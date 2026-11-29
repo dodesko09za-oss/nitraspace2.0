@@ -40,7 +40,7 @@ async function start(){
        <section data-panel="tells">
          <form id="batch"><h2>Pridať drop</h2><label>Názov <input name="title" maxlength="80"></label><label>Popis <textarea name="description" maxlength="1200"></textarea></label>
            <label class="admin-upload">Vybrať fotky<input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" required></label>
-           <ol></ol><button class="admin-primary">Zverejniť dropy</button>
+           <ol></ol><button class="admin-primary">Zverejniť drop</button>
          </form>
          <details class="admin-moderation">
            <summary>Moderovať komentáre a lajky</summary>
@@ -67,30 +67,54 @@ async function start(){
  const msg=shell.querySelector('#admin-msg'),batch=shell.querySelector('#batch'),picker=batch.elements.photos
  shell.querySelector('#lock').onclick=async()=>{await session({lock:true});await db.auth.signOut({scope:'local'});location.replace(adminUrl)}
  let pending=[]
- const paths=new WeakMap()
- const list=()=>batch.querySelector('ol').replaceChildren(...pending.map(f=>{const li=document.createElement('li');li.textContent=f.name;return li}))
- picker.onchange=()=>{pending=Array.from(picker.files);list()}
- batch.onsubmit=async e=>{e.preventDefault();const button=batch.querySelector('button');if(button.disabled||!pending.length)return;button.disabled=picker.disabled=true
- try{
- if(!(await session()).open)throw Error('Odomkni panel znova.')
+ let requestId
+ const paths=new Map()
  const bucket=db.storage.from('unreleased-tells')
- await publishBatch(pending,async file=>{
- const previous=paths.get(file),path=previous||crypto.randomUUID()+'.jpg'
- if(previous){
- const found=await db.from('unreleased_tells').select('id').eq('photo_path',path).maybeSingle()
- if(found.error)throw found.error
- if(found.data){pending.shift();list();return}
+ const list=()=>batch.querySelector('ol').replaceChildren(...pending.map(file=>{
+   const item=document.createElement('li')
+   item.textContent=file.name
+   return item
+ }))
+ picker.onchange=()=>{
+   if(paths.size)void bucket.remove([...paths.values()])
+   paths.clear()
+   pending=Array.from(picker.files)
+   requestId=crypto.randomUUID()
+   list()
  }
- paths.set(file,path)
- const blob=await cropPhoto(file)
- const upload=await bucket.upload(path,blob,{contentType:'image/jpeg'})
- if(upload.error&&!(previous&&String(upload.error.statusCode)==='409'))throw upload.error
- const result=await db.from('unreleased_tells').insert({photo_path:path,title:batch.elements.title.value.trim()||null,body:batch.elements.description.value.trim()});if(result.error){await bucket.remove([path]);throw result.error}
- pending.shift();list()
- },(n,total,name)=>msg.textContent=n+' / '+total+' zverejnených '+name)
- picker.value=''
- }catch(err){msg.textContent='Dávka zastavená. '+err.message+' Zostáva: '+pending.length}
- finally{button.disabled=picker.disabled=false}}
+ batch.onsubmit=async event=>{
+   event.preventDefault()
+   const button=batch.querySelector('button')
+   if(button.disabled||!pending.length)return
+   button.disabled=picker.disabled=true
+   try {
+     if(!(await session()).open)throw Error('Odomkni panel znova.')
+     await publishBatch(pending,async file=>{
+       const previous=paths.get(file)
+       const path=previous||crypto.randomUUID()+'.jpg'
+       const blob=await cropPhoto(file)
+       paths.set(file,path)
+       const {error}=await bucket.upload(path,blob,{contentType:'image/jpeg'})
+       if(error&&!(previous&&String(error.statusCode)==='409'))throw error
+     },(done,total)=>msg.textContent='Pripravené fotky: '+done+' / '+total)
+     const {data,error}=await db.rpc('publish_tell_drop',{
+       request_id:requestId,
+       drop_title:batch.elements.title.value.trim(),
+       drop_description:batch.elements.description.value.trim(),
+       photos:pending.map(file=>paths.get(file))
+     })
+     if(error)throw error
+     batch.reset()
+     pending=[]
+     paths.clear()
+     list()
+     postOffset=0
+     postList.replaceChildren()
+     if(moderation.open)await listModerationPosts()
+     msg.textContent='DROP '+String(data).padStart(3,'0')+' je zverejnený.'
+   }catch(error){msg.textContent='Drop sa nepodarilo zverejniť. '+error.message}
+   finally{button.disabled=picker.disabled=false}
+ }
  const moderation=shell.querySelector('.admin-moderation')
  const postList=moderation.querySelector('[data-moderation-posts]')
  const moreTells=moderation.querySelector('[data-more-tells]')
@@ -184,11 +208,11 @@ async function start(){
    moreTells.disabled=true
    moderationStatus.textContent=''
    try{
-     const posts=await checked(db.from('unreleased_tells').select('id,body,photo_path,created_at,title,drop_number,tell_likes(count),tell_comments(count)')
+     const posts=await checked(db.from('unreleased_tells').select('id,body,photo_path,created_at,release_number,tell_likes(count),tell_comments(count)')
        .order('created_at',{ascending:false}).order('id').range(postOffset,postOffset+moderationPage))
      for(const post of posts.slice(0,moderationPage)){
        const details=node('details','')
-       const title='DROP '+String(post.drop_number).padStart(3,'0')+' · '+(post.title||new Date(post.created_at).toLocaleString('sk-SK'))
+       const title='DROP '+String(post.release_number).padStart(3,'0')+' · '+(post.body||new Date(post.created_at).toLocaleString('sk-SK'))
        const summary=node('summary',title+' · ♥ '+post.tell_likes[0].count+' · Komentáre '+post.tell_comments[0].count)
        const list=node('ul','')
        const more=node('button','Načítať komentáre')

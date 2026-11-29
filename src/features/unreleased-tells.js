@@ -3,7 +3,8 @@ import { html } from './shared.js'
 import './unreleased-tells.css'
 
 const pageSize = 12
-const login = '/account?return_to=/unreleased-tells'
+const dropsPath = '/unreleased-tells'
+const formatNumber = value => String(value).padStart(3,'0')
 const date = new Intl.DateTimeFormat('sk-SK', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bratislava' })
 const heart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.4 5.4 0 0 0-7.6 0L12 5.8l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.8a5.4 5.4 0 0 0 0-7.6Z"/></svg>'
 const bubble = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/></svg>'
@@ -39,21 +40,34 @@ async function renderCrop(image, position) {
 }
 
 function card(post, liked) {
-  const number=String(post.drop_number).padStart(3,'0')
   return `<article class="tell" data-id="${html(post.id)}">
-    <details class="drop-card">
-    <summary>
-      <span class="drop-cover"><img src="/nitra-space-logo-optimized.webp" alt="Nitra Space"><span>DROP ${number}</span></span>
-      <span class="drop-meta"><time datetime="${html(post.created_at)}">${date.format(new Date(post.created_at))}</time><strong>${html(post.title||'Drop '+number)}</strong><span class="drop-open">Otvoriť drop ↗</span></span>
-    </summary>
+    <div class="tell-byline"><img class="tell-avatar" src="/nitra-space-logo-optimized.webp" alt="" width="40" height="40"><strong>Nitra Space</strong></div>
     <div class="tell-frame" data-photo="${html(post.photo_path)}"><img alt="${html(post.body || 'Fotka z Unreleased Tells')}" hidden><button type="button" data-retry-photo hidden>Načítať fotku znova</button></div>
     ${post.body ? `<p class="tell-text">${html(post.body)}</p>` : ''}
     <div class="tell-actions"><button data-like aria-pressed="${liked}" aria-label="Páči sa mi">${heart}<span>${post.tell_likes[0].count}</span></button>
     <button data-comments aria-expanded="false" aria-label="Komentáre">${bubble}<span>${post.tell_comments[0].count}</span></button></div>
-    <section class="tell-thread" hidden><ul></ul><button data-more-comments hidden>Ďalšie komentáre</button>${form('comment')}</section></details></article>`
+    <section class="tell-thread" hidden><ul></ul><button data-more-comments hidden>Ďalšie komentáre</button>${form('comment')}</section></article>`
 }
 
-export async function renderTells() {
+async function renderDropList() {
+  content('<section class="tells-feed"><h1>Unreleased <em>Drops</em></h1><div class="drop-grid"></div><p role="status">Načítavam dropy…</p></section>')
+  const root=document.querySelector('.tells-feed')
+  const {data,error}=await db.from('tell_drops').select('number,title,published_at,unreleased_tells(count)').order('number',{ascending:false})
+  if(!root.isConnected)return
+  const drops=data?.filter(drop=>drop.unreleased_tells[0].count>0)||[]
+  root.querySelector('[role=status]').textContent=error?'Dropy sa nepodarilo načítať.':drops.length?'':'Zatiaľ tu nie sú vydané dropy.'
+  root.querySelector('.drop-grid').innerHTML=drops.map(drop=>{
+    const number=formatNumber(drop.number)
+    return `<a class="tell drop-card" href="${dropsPath}/${number}">
+      <span class="drop-cover"><img src="/nitra-space-logo-optimized.webp" alt="Nitra Space"><span>DROP ${number}</span></span>
+      <span class="drop-meta"><time datetime="${html(drop.published_at)}">${date.format(new Date(drop.published_at))}</time><strong>${html(drop.title||'Drop '+number)}</strong><span class="drop-open">Otvoriť drop ↗</span></span>
+    </a>`
+  }).join('')
+}
+
+export async function renderTells(path=dropsPath) {
+  const login = '/account?return_to='+encodeURIComponent(path)
+  const requested = path.match(/^\/unreleased-tells\/(\d{1,15})\/?$/)?.[1]
   if (!member()) {
     content(`<section class="tell-exclusive" aria-labelledby="tell-exclusive-title">
       <span>Unreleased Drops</span>
@@ -66,8 +80,19 @@ export async function renderTells() {
     </section>`)
     return
   }
+  if(!requested)return renderDropList()
+  const generation=state.generation
+  const result=await db.from('tell_drops').select('number,title,description').eq('number',Number(requested)).maybeSingle()
+  if(generation!==state.generation)return
+  if(result.error)throw result.error
+  const drop=result.data
+  if(!drop){
+    content('<section class="tells-feed"><a class="drop-back" href="/unreleased-tells">← Všetky dropy</a><h1>Drop sa nenašiel.</h1></section>')
+    return
+  }
   const userId = state.user.id
-  content(`<section class="tells-feed"><h1>Unreleased <em>Drops</em></h1>
+  content(`<section class="tells-feed tell-release"><a class="drop-back" href="/unreleased-tells">← Všetky dropy</a><h1>DROP <em>${formatNumber(drop.number)}</em></h1>
+    ${drop.title?`<h2>${html(drop.title)}</h2>`:''}${drop.description?`<p class="release-description">${html(drop.description)}</p>`:''}
     <div data-posts></div>
     <p data-status role="status">Načítavam telly…</p><button data-more hidden>Staršie telly</button></section>`)
   const root = document.querySelector('.tells-feed')
@@ -134,7 +159,7 @@ export async function renderTells() {
       const offset = posts.childElementCount
       const rows = await checked(db.from('unreleased_tells')
         .select('id,photo_path,body,created_at,drop_number,title,tell_likes(count),tell_comments(count)')
-        .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + pageSize))
+        .eq('release_number',drop.number).order('release_position').order('created_at').order('id').range(offset, offset + pageSize))
       const page = rows.slice(0, pageSize)
       const likes = page.length ? await checked(db.from('tell_likes').select('tell_id')
         .eq('user_id', userId).in('tell_id', page.map(row => row.id))) : []
