@@ -22,6 +22,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storageKey: 'nitra-anonymous-chat-auth', storage: sessionStorage, detectSessionInUrl: false },
   realtime: { params: { eventsPerSecond: 20 } }
 })
 
@@ -52,6 +53,8 @@ let lastTypingBroadcastAt = 0
 let lobbyChannel = null
 let pairingInProgress = false
 let lobbyOfferSent = false
+let pendingLobbyPeer = null
+const missedLobbyPeers = new Map()
 let lobbyPairTimer = null
 let lobbyRetryTimer = null
 let lobbyOfferTimeout = null
@@ -566,6 +569,23 @@ function setStatus(nextState) {
   render()
 }
 
+let guestAuth
+function ensureGuestChatAuth() {
+  guestAuth ??= (async () => {
+    const current = await supabase.auth.getSession()
+    if (current.error) throw current.error
+    const result = current.data.session?.user.is_anonymous
+      ? current
+      : await supabase.auth.signInAnonymously()
+    if (result.error || !result.data.session?.user.is_anonymous) {
+      throw result.error || new Error('Chýba anonymná relácia.')
+    }
+    sessionId = result.data.session.user.id
+    await supabase.realtime.setAuth(result.data.session.access_token)
+  })().catch(error => { guestAuth = undefined; throw error })
+  return guestAuth
+}
+
 async function startChat() {
   if (isStopping) return
   clearTimeout(roomJoinTimer)
@@ -573,6 +593,7 @@ async function startChat() {
   pairingInProgress = false
   pendingPairRoomId = null
   resetTypingState()
+  missedLobbyPeers.clear()
   state = 'searching'
   messages = []
   partnerPresent = false
@@ -581,13 +602,23 @@ async function startChat() {
 }
 
 async function findPartner() {
+  try {
+    await ensureGuestChatAuth()
+  } catch {
+    if (state === 'searching' && !isStopping) {
+      showFatal('Nepodarilo sa pripojiť k chatu.', 'Skús obnoviť stránku.')
+    }
+    return
+  }
+  if (state !== 'searching' || isStopping) return
   clearLobbyTimers()
   if (lobbyChannel) await supabase.removeChannel(lobbyChannel)
   lobbyOfferSent = false
+  pendingLobbyPeer = null
   pendingPairRoomId = null
   clearTimeout(lobbyPairTimer)
   lobbyPairTimer = null
-  const currentLobby = supabase.channel('nitra-space-anonymous-lobby', {
+  const currentLobby = supabase.channel('nitra-space-anonymous-lobby-v2', {
     config: { presence: { key: sessionId } }
   })
   lobbyChannel = currentLobby
@@ -607,6 +638,7 @@ async function findPartner() {
         { looking_for: lookingForGender || 'random' }
       )) return
       if (pendingPairRoomId && pendingPairRoomId !== payload.room_id) return
+      pendingLobbyPeer = payload.initiator
       pendingPairRoomId = payload.room_id
       lobbyOfferSent = true
       armLobbyOfferTimeout(currentLobby, payload.room_id)
@@ -622,7 +654,7 @@ async function findPartner() {
       }
     })
     .on('broadcast', { event: 'pair-accept' }, async ({ payload }) => {
-      if (!isCurrentLobby() || pairingInProgress || payload?.initiator !== sessionId || payload?.room_id !== pendingPairRoomId) return
+      if (!isCurrentLobby() || pairingInProgress || payload?.initiator !== sessionId || payload?.partner !== pendingLobbyPeer || payload?.room_id !== pendingPairRoomId) return
       clearTimeout(lobbyOfferTimeout)
       armLobbyOfferTimeout(currentLobby, payload.room_id)
       const response = await currentLobby.send({
@@ -640,7 +672,7 @@ async function findPartner() {
     })
     .on('broadcast', { event: 'pair-commit' }, ({ payload }) => {
       if (!isCurrentLobby() || pairingInProgress) return
-      if (payload?.partner !== sessionId || !payload?.initiator || payload?.room_id !== pendingPairRoomId) return
+      if (payload?.partner !== sessionId || payload?.initiator !== pendingLobbyPeer || payload?.room_id !== pendingPairRoomId) return
       scheduleLobbyPair(payload.initiator, payload.room_id)
     })
     .subscribe(async status => {
@@ -673,8 +705,8 @@ function tryPairFromLobby() {
   const currentLobby = lobbyChannel
   const presence = currentLobby.presenceState()
   const waiting = Object.entries(presence)
-    .filter(([, metas]) => metas.some(meta => meta.status === 'waiting'))
-    .map(([key, metas]) => ({ key, meta: metas[metas.length - 1] || {} }))
+    .map(([key, metas]) => ({ key, meta: metas[metas.length - 1] }))
+    .filter(({ key, meta }) => meta?.status === 'waiting' && (missedLobbyPeers.get(key) ?? 0) <= Date.now())
   const pair = selectCompatiblePairs(waiting).find(([first]) => first.key === sessionId)
   if (!pair) return
   const [first, second] = pair
@@ -682,6 +714,7 @@ function tryPairFromLobby() {
   // Each attempt gets its own room topic so stale messages from a previous
   // encounter between the same two browser sessions can never leak through.
   const sharedRoomId = crypto.randomUUID()
+  pendingLobbyPeer = second.key
   pendingPairRoomId = sharedRoomId
   armLobbyOfferTimeout(currentLobby, sharedRoomId)
   void currentLobby.send({
@@ -715,8 +748,10 @@ function armLobbyOfferTimeout(currentLobby, sharedRoomId) {
   lobbyOfferTimeout = setTimeout(() => {
     lobbyOfferTimeout = null
     if (lobbyChannel !== currentLobby || pendingPairRoomId !== sharedRoomId || state !== 'searching') return
+    if (pendingLobbyPeer) missedLobbyPeers.set(pendingLobbyPeer, Date.now() + 8000)
     releaseLobbyOffer(currentLobby, sharedRoomId)
-  }, 5000)
+    tryPairFromLobby()
+  }, 3000)
 }
 
 function releaseLobbyOffer(currentLobby, sharedRoomId) {
@@ -754,7 +789,23 @@ async function pairFromLobby(partnerSessionId, sharedRoomId) {
   clearLobbyTimers()
   try {
     if (oldLobby) void supabase.removeChannel(oldLobby).catch(error => console.warn('Lobby cleanup failed:', error))
-    await joinRoom(partnerSessionId)
+    const ids = [sessionId, partnerSessionId].sort()
+    const topic = 'guest-chat:' + sharedRoomId + ':' + ids.join(':')
+    const claim = await supabase.from('nitra_guest_chat_claims').insert({
+      room_id: sharedRoomId, peer_id: partnerSessionId
+    })
+    if (claim.error) throw claim.error
+    let ready = false
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      if (roomId !== sharedRoomId || isStopping || state !== 'searching') return
+      const result = await supabase.rpc('guest_chat_ready', { room_topic: topic })
+      if (result.error) throw result.error
+      if (result.data === true) { ready = true; break }
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    if (!ready) throw new Error('Partner nepotvrdil súkromné spojenie.')
+    if (roomId !== sharedRoomId || isStopping || state !== 'searching') return
+    await joinRoom(partnerSessionId, topic)
     if (state === 'searching' && roomId === sharedRoomId) {
       roomJoinTimer = setTimeout(() => {
         roomJoinTimer = null
@@ -767,7 +818,7 @@ async function pairFromLobby(partnerSessionId, sharedRoomId) {
   }
 }
 
-async function joinRoom(partnerSessionId) {
+async function joinRoom(partnerSessionId, topic) {
   if (channel) {
     const previousRoom = channel
     channel = null
@@ -777,8 +828,9 @@ async function joinRoom(partnerSessionId) {
   const joinedRoomId = roomId
   let partnerMissingTimer = null
   partnerPresent = false
-  const currentRoom = supabase.channel(`chat:${joinedRoomId}`, {
+  const currentRoom = supabase.channel(topic, {
     config: {
+      private: true,
       broadcast: { self: false, ack: true },
       presence: { key: sessionId }
     }
