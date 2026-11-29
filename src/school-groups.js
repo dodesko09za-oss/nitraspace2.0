@@ -13,10 +13,10 @@ function schoolCards(invites) {
 
 export function schoolGroupsPage() {
   return `<section class="page school-groups" aria-labelledby="school-groups-title">
-    <header class="school-groups-header">
-      <h1 id="school-groups-title">Školské skupiny</h1>
-      <p>Vyber si školu a otvor jej skupinu na Instagrame.</p>
-    </header>
+    <div class="school-groups-heading">
+      <h1 id="school-groups-title">Školské <span>skupiny</span></h1>
+      <p>Pozvánky do školských skupín na Instagrame.</p>
+    </div>
     <p role="status" data-school-status>Načítavam pozvánky…</p>
     <div class="school-groups-grid"></div>
   </section>`
