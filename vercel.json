@@ -28,6 +28,7 @@
     }
   ],
   "rewrites": [
+    {"source":"/sukromie","destination":"/sukromie.html"},
     {"source":"/random","destination":"/random.html"},
     {"source":"/space","destination":"/space.html"},
     {"source":"/links","destination":"/links.html"},
