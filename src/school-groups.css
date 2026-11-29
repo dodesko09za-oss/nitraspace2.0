@@ -43,8 +43,6 @@
 .school-groups .school-group-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   min-height: 76px;
   padding: 14px var(--school-card-inset);
   border: 1px solid #30343d;
@@ -72,17 +70,6 @@
   color: #adb2bd;
   font-size: 13px;
   line-height: 1.4;
-}
-
-.school-group-card > span[aria-hidden] {
-  display: grid;
-  flex: 0 0 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid #91baff38;
-  border-radius: 50%;
-  color: #b5d0ff;
-  font-size: 17px;
 }
 
 .school-groups a.school-group-card:hover,

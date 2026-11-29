@@ -6,7 +6,7 @@ function schoolCards(invites) {
   return schools.map(([id,name]) => {
     const invite = instagramInvite(invites.get(id))
     return invite
-      ? `<a class="school-group-card" href="${html(invite)}" target="_blank" rel="noopener noreferrer"><span><strong>${html(name)}</strong><small>Pridať sa na Instagrame</small></span><span aria-hidden="true">↗</span></a>`
+      ? `<a class="school-group-card" href="${html(invite)}" target="_blank" rel="noopener noreferrer"><span><strong>${html(name)}</strong><small>Pridať sa na Instagrame</small></span></a>`
       : `<div class="school-group-card is-unavailable"><span><strong>${html(name)}</strong><small>Pozvánka zatiaľ nie je dostupná</small></span></div>`
   }).join('')
 }
