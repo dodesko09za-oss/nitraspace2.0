@@ -15,30 +15,18 @@
     {
       "source": "/api/(.*)",
       "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [{"key": "Permissions-Policy", "value": "geolocation=()"}]
-    },
         {"key": "Cache-Control", "value": "no-store, max-age=0"}
       ]
     },
     {
       "source": "/nitra-space-logo-optimized.webp",
       "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [{"key": "Permissions-Policy", "value": "geolocation=()"}]
-    },
         {"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}
       ]
     },
     {
       "source": "/chrome-sculpture-optimized.webp",
       "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [{"key": "Permissions-Policy", "value": "geolocation=()"}]
-    },
         {"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}
       ]
     }
