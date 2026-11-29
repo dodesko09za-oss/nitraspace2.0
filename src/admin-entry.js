@@ -1,3 +1,4 @@
+import { schools, instagramInvite } from './school-invites.js'
 import './admin-panel.css'
 import {createClient} from '@supabase/supabase-js'
 import {publishBatch,cropPhoto} from './features/tell-batch.js'
@@ -22,7 +23,7 @@ async function start(){
  const tokens=await session({exchange:true})
  const login=await db.auth.setSession(tokens)
  if(login.error)throw login.error
- const sections={events:'Eventy',tells:'Unreleased Drops',users:'Používatelia',activity:'Aktivita účtov',stats:'Štatistiky'}
+ const sections={schools:'Školy',events:'Eventy',tells:'Unreleased Drops',users:'Používatelia',activity:'Aktivita účtov',stats:'Štatistiky'}
  const shell=document.createElement('main')
  shell.className='admin-workspace'
  shell.innerHTML=`
@@ -37,6 +38,15 @@ async function start(){
      <header class="admin-heading"><h1></h1></header>
      <div class="admin-content">
        <p id="admin-msg" role="status"></p>
+       <section data-panel="schools">
+         <form id="school-invites">
+           <label>Škola <select name="school_id">${schools.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label>
+           <label>Pozvánka do skupiny <input name="invite_url" type="url" placeholder="https://ig.me/j/…" maxlength="500" required></label>
+           <button class="admin-primary" type="submit">Uložiť pozvánku</button>
+           <button type="button" data-remove-school-invite>Odstrániť odkaz</button>
+           <p role="status"></p>
+         </form>
+       </section>
        <section data-panel="tells">
          <form id="batch"><h2>Pridať drop</h2><label>Názov <input name="title" maxlength="80"></label><label>Popis <textarea name="description" maxlength="1200"></textarea></label>
            <label class="admin-upload">Vybrať fotky<input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" required></label>
@@ -254,6 +264,58 @@ async function start(){
  else if(!row.is_admin){const btn=document.createElement('button');btn.textContent=row.is_banned?'Zrušiť ban':'Zabanovať';btn.onclick=async()=>{if(!confirm(btn.textContent+' tento účet?'))return;btn.disabled=true;try{const r=await db.functions.invoke('admin-users',{body:{user_id:row.id,action:row.is_banned?'unban':'ban'}});if(r.error)throw r.error;await users(section,q)}catch(err){msg.textContent=err.message}finally{btn.disabled=false}};li.append(btn)}ul.append(li)}
  }
  shell.querySelector('#search').onsubmit=e=>{e.preventDefault();users('users',e.currentTarget.q.value).catch(err=>msg.textContent=err.message)}
+ const inviteForm=shell.querySelector('#school-invites')
+ const school=inviteForm.elements.school_id
+ const inviteInput=inviteForm.elements.invite_url
+ const inviteStatus=inviteForm.querySelector('[role=status]')
+ const schoolSave=inviteForm.querySelector('[type=submit]')
+ const schoolRemove=inviteForm.querySelector('[data-remove-school-invite]')
+ let savedInvites=new Map()
+ let loadingInvites=false
+ function showInvite(){
+   inviteInput.value=savedInvites.get(Number(school.value))||''
+   schoolRemove.disabled=!inviteInput.value
+ }
+ async function loadInvites(){
+   if(loadingInvites)return
+   loadingInvites=true
+   school.disabled=inviteInput.disabled=schoolSave.disabled=schoolRemove.disabled=true
+   try{
+     const rows=await checked(db.from('school_instagram_invites').select('school_id,invite_url'))
+     savedInvites=new Map(rows.map(row=>[row.school_id,row.invite_url]))
+     showInvite()
+     inviteStatus.textContent=''
+     school.disabled=inviteInput.disabled=schoolSave.disabled=false
+   }catch(error){inviteStatus.textContent='Pozvánky sa nepodarilo načítať. '+error.message}
+   finally{loadingInvites=false}
+ }
+ school.onchange=()=>{showInvite();inviteStatus.textContent=''}
+ async function saveInvite(remove=false){
+   if(loadingInvites||schoolSave.disabled)return
+   const id=Number(school.value)
+   const invite=instagramInvite(inviteInput.value.trim())
+   if(!remove&&!invite){inviteStatus.textContent='Vlož odkaz na Instagram skupinu, napríklad https://ig.me/j/…';return}
+   if(remove&&!savedInvites.has(id))return
+   school.disabled=inviteInput.disabled=schoolSave.disabled=schoolRemove.disabled=true
+   try{
+     const table=db.from('school_instagram_invites')
+     if(remove){
+       await checked(table.delete().eq('school_id',id).select('school_id').single())
+       savedInvites.delete(id)
+     }else{
+       await checked(table.upsert({school_id:id,invite_url:invite}).select('school_id').single())
+       savedInvites.set(id,invite)
+     }
+     showInvite()
+     inviteStatus.textContent=remove?'Odkaz bol odstránený.':'Pozvánka je zverejnená.'
+   }catch(error){inviteStatus.textContent=error.message}
+   finally{
+     school.disabled=inviteInput.disabled=schoolSave.disabled=false
+     schoolRemove.disabled=!savedInvites.has(id)
+   }
+ }
+ inviteForm.onsubmit=event=>{event.preventDefault();void saveInvite()}
+ schoolRemove.onclick=()=>saveInvite(true)
  async function view(){
  const requested=location.hash.slice(1)
  const id=Object.hasOwn(sections,requested)?requested:'events'
@@ -265,6 +327,7 @@ async function start(){
  for(const panel of shell.querySelectorAll('[data-panel]'))panel.hidden=panel.dataset.panel!==id
  root.hidden=!['events','stats'].includes(id)
  if(!root.hidden)await legacy.showAdminEvents(id==='stats',db)
+ if(id==='schools')await loadInvites()
  if(['users','activity'].includes(id))await users(id)}
  const refresh=()=>view().catch(err=>msg.textContent=err.message)
  window.addEventListener('hashchange',refresh);refresh()
