@@ -193,7 +193,7 @@ function renderHome() {
         <h1>Porozprávaj sa<br class="desktop-break"> s niekým novým.</h1>
         <p class="home-lead">Anonymný textový chat. Bez účtu, bez histórie správ.</p>
 
-        <button id="openTerms" class="start-btn" type="button">START CHAT</button> <a href="/sukromie.html" target="_blank" rel="noopener">Ochrana osobných údajov</a>
+        <button id="openTerms" class="start-btn" type="button">START CHAT</button>
       </section>
 
       <div id="termsModal" class="modal-backdrop" hidden>
@@ -311,7 +311,6 @@ function renderChat() {
           <span class="online-badge chat-online-badge" aria-live="polite"><span class="online-dot" aria-hidden="true"></span><span><strong class="online-count">${onlineCount}</strong> online</span></span>
         </div>
 
-        <a href="/sukromie.html" target="_blank" rel="noopener" style="align-self:flex-end;color:inherit;font:12px system-ui,sans-serif;margin:4px 10px">Súkromie</a>
         <div id="messages" class="transcript ${messages.length || partnerTyping ? '' : 'is-empty'}" aria-live="polite">
           ${transcriptTemplate()}
         </div>
