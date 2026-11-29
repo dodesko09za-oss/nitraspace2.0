@@ -4,7 +4,7 @@ import './unreleased-tells.css'
 
 const pageSize = 12
 const login = '/account?return_to=/unreleased-tells'
-const date = new Intl.DateTimeFormat('sk-SK', { day: 'numeric', month: 'short', year: 'numeric' })
+const date = new Intl.DateTimeFormat('sk-SK', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bratislava' })
 const heart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.4 5.4 0 0 0-7.6 0L12 5.8l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.8a5.4 5.4 0 0 0 0-7.6Z"/></svg>'
 const bubble = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/></svg>'
 
@@ -39,19 +39,24 @@ async function renderCrop(image, position) {
 }
 
 function card(post, liked) {
+  const number=String(post.drop_number).padStart(3,'0')
   return `<article class="tell" data-id="${html(post.id)}">
-    <div class="tell-byline"><img class="tell-avatar" src="/nitra-space-logo-optimized.webp" alt="" width="40" height="40"><strong>Nitra Space</strong><time datetime="${html(post.created_at)}">${date.format(new Date(post.created_at))}</time></div>
+    <details class="drop-card">
+    <summary>
+      <span class="drop-cover"><img src="/nitra-space-logo-optimized.webp" alt="Nitra Space"><span>DROP ${number}</span></span>
+      <span class="drop-meta"><time datetime="${html(post.created_at)}">${date.format(new Date(post.created_at))}</time><strong>${html(post.title||'Drop '+number)}</strong><span class="drop-open">Otvoriť drop ↗</span></span>
+    </summary>
     <div class="tell-frame" data-photo="${html(post.photo_path)}"><img alt="${html(post.body || 'Fotka z Unreleased Tells')}" hidden><button type="button" data-retry-photo hidden>Načítať fotku znova</button></div>
     ${post.body ? `<p class="tell-text">${html(post.body)}</p>` : ''}
     <div class="tell-actions"><button data-like aria-pressed="${liked}" aria-label="Páči sa mi">${heart}<span>${post.tell_likes[0].count}</span></button>
     <button data-comments aria-expanded="false" aria-label="Komentáre">${bubble}<span>${post.tell_comments[0].count}</span></button></div>
-    <section class="tell-thread" hidden><ul></ul><button data-more-comments hidden>Ďalšie komentáre</button>${form('comment')}</section></article>`
+    <section class="tell-thread" hidden><ul></ul><button data-more-comments hidden>Ďalšie komentáre</button>${form('comment')}</section></details></article>`
 }
 
 export async function renderTells() {
   if (!member()) {
     content(`<section class="tell-exclusive" aria-labelledby="tell-exclusive-title">
-      <span>Unreleased Tells</span>
+      <span>Unreleased Drops</span>
       <h1 id="tell-exclusive-title">EXCLUSIVE</h1>
       <p>Príspevky sú dostupné iba pre prihlásených.</p>
       <div class="tell-exclusive-actions">
@@ -62,7 +67,7 @@ export async function renderTells() {
     return
   }
   const userId = state.user.id
-  content(`<section class="tells-feed"><h1>Unreleased <em>Tells</em></h1>
+  content(`<section class="tells-feed"><h1>Unreleased <em>Drops</em></h1>
     <div data-posts></div>
     <p data-status role="status">Načítavam telly…</p><button data-more hidden>Staršie telly</button></section>`)
   const root = document.querySelector('.tells-feed')
@@ -128,7 +133,7 @@ export async function renderTells() {
     try {
       const offset = posts.childElementCount
       const rows = await checked(db.from('unreleased_tells')
-        .select('id,photo_path,body,created_at,tell_likes(count),tell_comments(count)')
+        .select('id,photo_path,body,created_at,drop_number,title,tell_likes(count),tell_comments(count)')
         .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + pageSize))
       const page = rows.slice(0, pageSize)
       const likes = page.length ? await checked(db.from('tell_likes').select('tell_id')
@@ -272,7 +277,7 @@ export async function renderTells() {
         await checked(bucket.upload(path,photo,{contentType:'image/jpeg',cacheControl:'0'}))
         let post
         try {
-          post = await checked(db.from('unreleased_tells').insert({body,photo_path:path}).select('id,photo_path,body,created_at').single())
+          post = await checked(db.from('unreleased_tells').insert({body,photo_path:path}).select('id,photo_path,body,created_at,drop_number,title').single())
         } catch (error) {
           await bucket.remove([path])
           throw error

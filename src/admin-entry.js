@@ -22,7 +22,7 @@ async function start(){
  const tokens=await session({exchange:true})
  const login=await db.auth.setSession(tokens)
  if(login.error)throw login.error
- const sections={events:'Eventy',tells:'Unreleased Tells',users:'Používatelia',activity:'Aktivita účtov',stats:'Štatistiky'}
+ const sections={events:'Eventy',tells:'Unreleased Drops',users:'Používatelia',activity:'Aktivita účtov',stats:'Štatistiky'}
  const shell=document.createElement('main')
  shell.className='admin-workspace'
  shell.innerHTML=`
@@ -38,9 +38,9 @@ async function start(){
      <div class="admin-content">
        <p id="admin-msg" role="status"></p>
        <section data-panel="tells">
-         <form id="batch">
+         <form id="batch"><h2>Pridať drop</h2><label>Názov <input name="title" maxlength="80"></label><label>Popis <textarea name="description" maxlength="1200"></textarea></label>
            <label class="admin-upload">Vybrať fotky<input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" required></label>
-           <ol></ol><button class="admin-primary">Zverejniť jednotlivo</button>
+           <ol></ol><button class="admin-primary">Zverejniť dropy</button>
          </form>
          <details class="admin-moderation">
            <summary>Moderovať komentáre a lajky</summary>
@@ -85,7 +85,7 @@ async function start(){
  const blob=await cropPhoto(file)
  const upload=await bucket.upload(path,blob,{contentType:'image/jpeg'})
  if(upload.error&&!(previous&&String(upload.error.statusCode)==='409'))throw upload.error
- const result=await db.from('unreleased_tells').insert({photo_path:path});if(result.error){await bucket.remove([path]);throw result.error}
+ const result=await db.from('unreleased_tells').insert({photo_path:path,title:batch.elements.title.value.trim()||null,body:batch.elements.description.value.trim()});if(result.error){await bucket.remove([path]);throw result.error}
  pending.shift();list()
  },(n,total,name)=>msg.textContent=n+' / '+total+' zverejnených '+name)
  picker.value=''
@@ -184,11 +184,11 @@ async function start(){
    moreTells.disabled=true
    moderationStatus.textContent=''
    try{
-     const posts=await checked(db.from('unreleased_tells').select('id,body,photo_path,created_at,tell_likes(count),tell_comments(count)')
+     const posts=await checked(db.from('unreleased_tells').select('id,body,photo_path,created_at,title,drop_number,tell_likes(count),tell_comments(count)')
        .order('created_at',{ascending:false}).order('id').range(postOffset,postOffset+moderationPage))
      for(const post of posts.slice(0,moderationPage)){
        const details=node('details','')
-       const title=post.body||new Date(post.created_at).toLocaleString('sk-SK')
+       const title='DROP '+String(post.drop_number).padStart(3,'0')+' · '+(post.title||new Date(post.created_at).toLocaleString('sk-SK'))
        const summary=node('summary',title+' · ♥ '+post.tell_likes[0].count+' · Komentáre '+post.tell_comments[0].count)
        const list=node('ul','')
        const more=node('button','Načítať komentáre')

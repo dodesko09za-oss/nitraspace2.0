@@ -93,3 +93,17 @@
 .tell-thread button[data-reply] { margin-inline-end: 12px; }
 .tell-replies [data-reply-empty] { color: #bfbcc7; font-size: 12px; margin: 6px 0; }
 .tell-replies [hidden] { display: none !important; }
+
+.tells-feed { width: min(100%, 63rem); }
+.tells-feed [data-posts] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 16px; }
+.drop-card summary { cursor: pointer; display: block; list-style: none; }
+.drop-card summary::-webkit-details-marker { display: none; }
+.drop-cover { display: grid; place-items: center; aspect-ratio: 4 / 3; position: relative; background: radial-gradient(ellipse at 35% 0, #515970,#1b2030 59%,#101116); }
+.tell:nth-child(even) .drop-cover { background: radial-gradient(ellipse at 72% 15%,#765546,#242023 64%,#100f12); }
+.drop-cover img { width: 75%; max-height: 84%; object-fit: contain; }
+.drop-cover span { position: absolute; left: 16px; bottom: 16px; color: #ffe3a3; background: #101015; border: 1px solid #ffffff44; border-radius: 7px; padding: 5px 9px; font: 700 13px monospace; }
+.drop-meta { display: grid; padding: 14px 16px; gap: 4px; }
+.drop-meta time, .drop-open { font-size: 12px; color: #cecbc2; }
+.drop-meta strong { font-size: 21px; overflow-wrap: anywhere; }
+.drop-card[open] .drop-meta .drop-open { visibility: hidden; }
+@media(max-width: 600px) { .tells-feed [data-posts] { grid-template-columns: minmax(0,1fr); } }
