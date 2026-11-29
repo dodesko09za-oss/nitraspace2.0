@@ -2,6 +2,7 @@ import {db,state,content,notice,requireUser,navigate,onCleanup,signOut} from './
 import {html,httpsUrl,field} from './shared.js'
 import {getClerk,syncClerkSessionToSupabase} from './clerk-auth.js'
 import './auth.css'
+import './account-settings.css'
 const avatar=p=>p.avatar_path?`<img class="profile-avatar" src="${html(httpsUrl(db.storage.from('avatars').getPublicUrl(p.avatar_path).data.publicUrl))}" alt="" loading="lazy" width="64" height="64">`:`<span class="profile-avatar">${html((p.display_name||p.username||'N')[0])}</span>`
 let onlineIds=new Set()
 let showOnlineOnly=false
@@ -87,6 +88,63 @@ async function matchingImage(file){
   if(!blob)throw new Error('Fotku sa nepodarilo spracovať.')
   return blob
 }
+
+function accountSettings(profile, blocked, user, admin) {
+  const displayName=profile.display_name||profile.username||'Tvoj profil'
+  const interests=(profile.people_interests||[]).join(', ')
+  const blockedRows=(blocked.data||[]).map(person=>`
+    <li><span>${html(person.display_name||person.username)}</span><button type="button" data-unblock="${html(person.id||person.blocked_id)}">Odblokovať</button></li>
+  `).join('')
+  return `
+    <div class="ns-account">
+      <header class="ns-account-header">
+        <div><h1>Môj účet</h1><p>Profil a nastavenia</p></div>
+        <div class="ns-account-identity">${avatar(profile)}<div><strong>${html(displayName)}</strong>
+          ${profile.username?`<span>@${html(profile.username)}</span>`:''}</div></div>
+      </header>
+      <div class="ns-account-grid">
+        <form class="ns-account-card" data-profile aria-labelledby="ns-profile-title">
+          <div class="ns-account-card-heading">
+            <h2 id="ns-profile-title">Verejný profil</h2>
+            <p>Údaje, ktoré môžu vidieť ostatní.</p>
+          </div>
+          <div class="ns-account-fields">
+            ${field('display_name','Meno',profile.display_name)}
+            ${field('username','Používateľské meno',profile.username)}
+            <label class="ns-account-wide">O mne<textarea name="bio" rows="3" maxlength="500">${html(profile.bio)}</textarea></label>
+            <div class="ns-account-wide">${field('interests','Záujmy',interests)}<p class="ns-field-hint">Jednotlivé záujmy oddeľ čiarkou.</p></div>
+          </div>
+          <label class="ns-visibility">
+            <input type="checkbox" name="discoverable" ${profile.discoverable?'checked':''}>
+            <span><strong>Zobraziť ma medzi ľuďmi</strong><small>Profil sa môže objaviť v sekcii Ľudia.</small></span>
+          </label>
+          <div class="ns-account-save"><button type="submit">Uložiť zmeny</button></div>
+        </form>
+        <aside class="ns-account-side" aria-label="Nastavenia účtu">
+          <section class="ns-account-card" aria-labelledby="ns-account-access">
+            <h2 id="ns-account-access">Prihlásenie</h2>
+            <div class="ns-account-email"><span>E-mail účtu</span><strong>${html(user.email||'Prihlásený účet')}</strong></div>
+            ${admin?'<a class="ns-account-link" href="/admin/news" data-route>Redakčný admin <span aria-hidden="true">↗</span></a>':''}
+            <button type="button" class="ns-account-logout" data-logout>Odhlásiť sa <span aria-hidden="true">→</span></button>
+          </section>
+          <section class="ns-account-card" aria-labelledby="ns-account-privacy">
+            <h2 id="ns-account-privacy">Súkromie</h2>
+            <a class="ns-account-link" href="/sukromie.html">Ochrana osobných údajov <span aria-hidden="true">↗</span></a>
+            <div class="ns-account-blocked">
+              <h3>Blokované účty</h3>
+              ${blocked.error?'<p>Zoznam sa nepodarilo načítať.</p>':blockedRows?`<ul>${blockedRows}</ul>`:'<p>Nemáš žiadne blokované účty.</p>'}
+            </div>
+          </section>
+          <details class="ns-account-card ns-account-danger">
+            <summary>Vymazanie účtu <span aria-hidden="true">⌄</span></summary>
+            <p>Profil aj prístup k účtu sa odstránia natrvalo.</p>
+            <button type="button" data-delete-account>Vymazať účet</button>
+          </details>
+        </aside>
+      </div>
+    </div>`
+}
+
 async function account(){
   if(state.needsProfile){document.querySelector('#chrome-app')?.classList.add('account-auth-open');return clerkProfileForm()}
   const returnTo=new URLSearchParams(location.search).get('return_to')
@@ -107,7 +165,7 @@ async function account(){
   ])
   if(profileResult.error)throw profileResult.error
   const p=profileResult.data
-content(`<section class="account-heading"><span>NITRA SPACE / NASTAVENIA</span><h1 class="spaced-account-title"><span>Tvoj</span><span>priestor.</span></h1><p>Profil, súkromie a bezpečnosť na jednom mieste.</p></section><div class="account-settings-grid"><form class="panel account-profile" data-profile><div class="settings-title"><span>01</span><div><h2>Profil</h2><p>To, čo o tebe uvidia ostatní.</p></div></div>${avatar(p)}${field('display_name','Meno',p.display_name)}${field('username','Používateľské meno',p.username)}<label>O mne<textarea name="bio" maxlength="500">${html(p.bio)}</textarea></label>${field('interests','Záujmy oddelené čiarkou',p.people_interests.join(', '))}<div class="settings-switches"><label><input type="checkbox" name="discoverable" ${p.discoverable?'checked':''}><span><b>Zobraziť ma medzi ľuďmi</b><small>Profil sa môže objaviť v sekcii Ľudia.</small></span></label></div><p class="muted">Nikdy nezobrazujeme dátum narodenia ani presnú GPS polohu.</p><button class="settings-primary">Uložiť zmeny</button></form><div class="account-settings-side"><section class="panel"><div class="settings-title"><span>02</span><div><h2>Blokované účty</h2><p>Spravuj ľudí, ktorých nechceš vidieť.</p></div></div>${(blocked.data||[]).map(b=>`<div class="blocked-row"><span>${html(b.display_name||b.username)}</span><button data-unblock="${html(b.id||b.blocked_id)}">Odblokovať</button></div>`).join('')||'<p class="muted">Nemáš žiadne blokované účty.</p>'}</section><section class="panel account-security"><div class="settings-title"><span>03</span><div><h2>Bezpečnosť</h2><p>${html(state.user.email||'Prihlásený účet')}</p></div></div><div class="settings-actions">${state.admin?'<a href="/admin/news" data-route>Redakčný admin <b>↗</b></a>':''}<button data-logout>Odhlásiť sa <b>→</b></button></div></section><section class="panel danger-zone"><span>NEBEZPEČNÁ ZÓNA</span><h2>Vymazanie účtu</h2><p>Natrvalo odstráni profil aj prístup k účtu. Túto akciu nebude možné vrátiť späť.</p><p><a href="/sukromie.html">Ochrana osobných údajov</a></p><button type="button" data-delete-account>Vymazať účet</button></section></div></div>`)
+  content(accountSettings(p,blocked,state.user,state.admin))
   const form=document.querySelector('[data-profile]');form.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(form));const result=await db.from('profiles').update({display_name:v.display_name.trim(),username:v.username.trim().toLowerCase(),bio:v.bio,people_interests:v.interests.split(',').map(t=>t.trim()).filter(Boolean).slice(0,8),discoverable:form.discoverable.checked}).eq('id',state.user.id);if(result.error)notice(result.error.message);else{window.dispatchEvent(new Event('community-privacy-change'));notice('Nastavenia uložené.')}}
   document.querySelector('[data-logout]').onclick=signOut
   document.querySelector('[data-delete-account]').onclick=async e=>{
