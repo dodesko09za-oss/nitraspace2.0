@@ -574,15 +574,19 @@ function ensureGuestChatAuth() {
   guestAuth ??= (async () => {
     const current = await supabase.auth.getSession()
     if (current.error) throw current.error
-    const result = current.data.session?.user.is_anonymous
+    const guest = current.data.session?.user
+    // Keep a full 12-hour window for any new pair before the account cleanup.
+    const reusable = guest?.is_anonymous && guest.user_metadata?.nitra_purpose === 'random_chat_v1'
+      && Date.now() - Date.parse(guest.created_at) < 36 * 60 * 60 * 1000
+    const result = reusable
       ? current
-      : await supabase.auth.signInAnonymously()
+      : await supabase.auth.signInAnonymously({ options: { data: { nitra_purpose: 'random_chat_v1' } } })
     if (result.error || !result.data.session?.user.is_anonymous) {
       throw result.error || new Error('Chýba anonymná relácia.')
     }
     sessionId = result.data.session.user.id
     await supabase.realtime.setAuth(result.data.session.access_token)
-  })().catch(error => { guestAuth = undefined; throw error })
+  })().finally(() => { guestAuth = undefined })
   return guestAuth
 }
 
