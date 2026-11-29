@@ -77,7 +77,7 @@ function renderProfile() {
   shell(`<section class="random-page random-form-wrap">
     <div class="random-kicker">RANDOM · rýchle nastavenie</div>
     <h1 class="random-title">Koho chceš<br>stretnúť?</h1>
-    <p class="random-copy">Stačia štyri údaje. Neukladáme fotografie, priezvisko ani presnú polohu.</p>
+    <p class="random-copy">Stačia štyri údaje. Neukladáme fotografie ani priezvisko.</p>
     <form class="random-form" id="random-profile-form">
       <div class="random-field"><label for="random-first-name">Krstné meno</label><input id="random-first-name" name="first_name" maxlength="24" autocomplete="given-name" pattern="[^\\s]+" value="${esc(p.first_name || '')}" placeholder="Tvoje krstné meno" required><small>Použi iba krstné meno, bez medzier.</small></div>
       <div class="random-field"><label for="random-age">Tvoj vek</label><input id="random-age" name="age" type="number" inputmode="numeric" min="16" max="99" value="${esc(p.age || '')}" placeholder="Napr. 21" required></div>
