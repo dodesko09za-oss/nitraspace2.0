@@ -357,6 +357,7 @@ function renderChat() {
     document.querySelectorAll('[data-chat-looking]').forEach(button => {
       button.addEventListener('click', () => {
         lookingForGender = button.dataset.chatLooking
+        logChat("preference_" + lookingForGender)
         updateLookingChoice()
         void startChat()
       })
@@ -560,7 +561,19 @@ function escapeHtml(value) {
   }[char]))
 }
 
+function logChat(event) {
+  if (!['www.nitraspace.sk', 'nitraspace.sk'].includes(location.hostname)) return
+  void fetch('/api/chat-log', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    credentials: 'omit',
+    keepalive: true,
+    body: JSON.stringify({event})
+  }).catch(() => {})
+}
+
 function setStatus(nextState) {
+  if (nextState === 'connected' && state !== 'connected') logChat('match_connected')
   state = nextState
   if (nextState !== 'searching' && roomJoinTimer) {
     clearTimeout(roomJoinTimer)
@@ -818,6 +831,7 @@ async function pairFromLobby(partnerSessionId, sharedRoomId) {
     }
   } catch (error) {
     console.error(error)
+    logChat("pairing_failed")
     await recoverPairing(sharedRoomId)
   }
 }
@@ -969,7 +983,10 @@ async function broadcast(event, payload) {
     event,
     payload: { ...payload, room_id: roomId, sender: sessionId }
   })
-  if (response !== 'ok') console.warn('Broadcast response:', response)
+  if (response !== 'ok') {
+    if (event === 'message') logChat('message_delivery_failed')
+    console.warn('Broadcast response:', response)
+  }
 }
 
 async function sendMessage(event) {
