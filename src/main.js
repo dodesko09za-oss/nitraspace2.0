@@ -4,6 +4,7 @@ import '@fontsource/anton/latin-ext-400.css'
 import './style.css'
 import './mobile-inputs.css'
 import './prechat-picker.css'
+import { createVoiceChat, voiceControls, maxAudioBytes } from './voice-chat.js'
 import { areChatPreferencesCompatible, selectCompatiblePairs } from './chat-matching.js'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
@@ -43,6 +44,19 @@ let partnerPresent = false
 let messages = []
 let replyTo = null
 const previewReactions = import.meta.env.DEV && location.search.includes('preview-reactions')
+const voicePreviewRoom = import.meta.env.DEV && new URLSearchParams(location.search).get('preview-voice')
+const localVoice = voicePreviewRoom ? new BroadcastChannel("nitra-voice-preview:" + voicePreviewRoom) : null
+const voiceChat = createVoiceChat(sendVoice, message => {
+  messages.push(message)
+  refreshMessages()
+})
+if (localVoice) {
+  localVoice.onmessage = ({data}) => {
+    if (data?.type === "reaction") applyVoiceReaction(data.id, data.liked)
+    else if (data && !messages.some(message => message.id === data.id)) voiceChat.receive(data)
+  }
+  window.addEventListener("pagehide", event => { if (!event.persisted) localVoice.close() })
+}
 let onlineCount = 1
 let onlineChannel = null
 let partnerTyping = false
@@ -310,18 +324,20 @@ function renderChat() {
 
       <section class="chat-window" aria-label="Anonymný chat">
         <div class="status-row ${state}">
-          <span class="status-main"><span class="status-dot" aria-hidden="true"></span><span>${statusText}</span></span>
-          <span class="online-badge chat-online-badge" aria-live="polite"><span class="online-dot" aria-hidden="true"></span><span><strong class="online-count">${onlineCount}</strong> online</span></span>
+          <span class="status-main"><span class="status-dot" aria-hidden="true"></span><span>${voicePreviewRoom ? "Náhľad hlasoviek" : statusText}</span></span>
+          ${voicePreviewRoom ? "" : `<span class="online-badge chat-online-badge" aria-live="polite"><span class="online-dot" aria-hidden="true"></span><span><strong class="online-count">${onlineCount}</strong> online</span></span>`}
         </div>
 
         <div id="messages" class="transcript ${messages.length || partnerTyping ? '' : 'is-empty'}" aria-live="polite">
           ${transcriptTemplate()}
         </div>
 
-        <div class="reply-preview" id="reply-preview" hidden></div><div class="controls">
+        <div class="reply-preview" id="reply-preview" hidden></div>
+        ${state === "connected" ? '<div class="voice-panel" id="voice-panel" hidden></div>' : ''}
+        <div class="controls">
           <button id="next" class="next-btn" type="button" ${genderSelectionEnabled && state === 'choosing' ? 'disabled' : ''}>${genderSelectionEnabled && state === 'choosing' ? 'HĽADAŤ' : 'ĎALŠÍ'}</button>
 
-          <form id="composer" class="composer">
+          <form id="composer" class="composer${state === "connected" ? " has-voice" : ""}">
             <label class="sr-only" for="message">Správa</label>
             <textarea
               id="message"
@@ -331,6 +347,7 @@ function renderChat() {
               placeholder="${state === 'connected' ? 'Napíš správu...' : state === 'choosing' ? 'Vyber si najprv možnosť...' : 'Počkaj na pripojenie...'}"
               ${state === 'connected' ? '' : 'disabled'}
             ></textarea>
+            ${state === "connected" ? voiceControls() : ""}
             <button class="send-btn" type="submit" ${state === 'connected' ? '' : 'disabled'}>ODOSLAŤ</button>
           </form>
 
@@ -339,6 +356,8 @@ function renderChat() {
       </section>
     </main>`
 
+  voiceChat.attachPlayers(app)
+  if (state === 'connected') voiceChat.mount(document.querySelector('.voice-mic'), document.querySelector('#voice-panel'))
   document.querySelector('#leave').addEventListener('click', leaveChat)
   document.querySelector('#brandHome')?.addEventListener('click', leaveChat)
   if (genderSelectionEnabled && state === 'choosing') {
@@ -440,7 +459,7 @@ function messageTemplate(message) {
       <span class="message-author">${message.mine ? 'Ty' : 'Cudzí'}</span>
       <div class="message-with-actions">
         <div class="message-bubble-stack">
-          <div class="message-bubble">${message.quote ? `<span class="message-quote">${escapeHtml(message.quote)}</span>` : ''}${escapeHtml(message.text)}</div>
+          <div class="message-bubble">${message.quote ? `<span class="message-quote">${escapeHtml(message.quote)}</span>` : ''}${message.voiceUrl ? `<div class="voice-message" data-voice-url="${escapeHtml(message.voiceUrl)}"></div>` : escapeHtml(message.text)}</div>
           ${liked ? '<span class="message-like-badge" role="img" aria-label="Správa má lajk">❤️</span>' : ''}
         </div>
         <div class="message-actions">
@@ -473,7 +492,15 @@ function handleMessageAction(event) {
   if (message.mine) return
   message.liked = !message.liked
   refreshMessages(false)
-  void broadcast('reaction', { message_id: message.id, liked: message.liked })
+  if (localVoice && message.voiceUrl) localVoice.postMessage({type:'reaction', id:message.id, liked:message.liked})
+  else void broadcast('reaction', { message_id: message.id, liked: message.liked })
+}
+
+function applyVoiceReaction(id, liked) {
+  const message = messages.find(item => item.id === id && item.mine && item.voiceUrl)
+  if (!message) return
+  message.partnerLiked = liked === true
+  refreshMessages(false)
 }
 
 function typingTemplate() {
@@ -573,6 +600,8 @@ function logChat(event) {
 }
 
 function setStatus(nextState) {
+  if (nextState === 'connected' && state === 'connected') return
+  if (state === 'connected' && nextState !== 'connected') clearVoice()
   if (nextState === 'connected' && state !== 'connected') logChat('match_connected')
   state = nextState
   if (nextState !== 'searching' && roomJoinTimer) {
@@ -869,6 +898,11 @@ async function joinRoom(partnerSessionId, topic) {
       })
       refreshMessages()
     })
+    .on('broadcast', { event: 'voice' }, ({ payload }) => {
+      if (state !== 'connected' || isStopping || channel !== currentRoom || roomId !== joinedRoomId
+        || payload?.room_id !== joinedRoomId || payload.sender !== partnerSessionId) return
+      receiveVoice(payload)
+    })
     .on('broadcast', { event: 'reaction' }, ({ payload }) => {
       if (channel !== currentRoom || payload?.room_id !== joinedRoomId || payload.sender === sessionId) return
       const message = messages.find(item => item.id === payload.message_id)
@@ -976,6 +1010,41 @@ async function recoverPairing(failedRoomId) {
   }, 600)
 }
 
+function clearVoice() {
+  voiceChat.clear()
+  messages = messages.filter(message => !message.voiceUrl)
+}
+
+async function sendVoice({id, audio, duration}) {
+  if (localVoice) { localVoice.postMessage({id, audio, duration}); return }
+  const activeChannel = channel
+  const activeRoom = roomId
+  if (!activeChannel || !activeRoom || state !== 'connected' || isStopping) throw Error('Chat ended')
+  const bytes = new Uint8Array(await audio.arrayBuffer())
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+  }
+  if (channel !== activeChannel || roomId !== activeRoom || state !== 'connected' || isStopping) throw Error('Chat ended')
+  const result = await activeChannel.send({type:'broadcast', event:'voice', payload:{
+    id, duration, mime:audio.type, clip:btoa(binary), room_id:activeRoom, sender:sessionId
+  }})
+  if (result !== 'ok') throw Error('Voice delivery failed')
+}
+
+function receiveVoice({id, duration, mime, clip}) {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || messages.some(message => message.id === id)) return
+  if (typeof mime !== 'string' || mime.length > 100 || !/^audio\/(mp4|webm|ogg)(?:;|$)/i.test(mime)) return
+  if (typeof clip !== 'string' || !clip || clip.length > Math.ceil(maxAudioBytes / 3) * 4) return
+  try {
+    const bytes = Uint8Array.from(atob(clip), char => char.charCodeAt(0))
+    voiceChat.receive({id, duration, audio:new Blob([bytes], {type:mime})})
+  } catch {
+    // Invalid base64 is ignored.
+  }
+}
+
+
 async function broadcast(event, payload) {
   if (!channel) return
   const response = await channel.send({
@@ -991,7 +1060,7 @@ async function broadcast(event, payload) {
 
 async function sendMessage(event) {
   event.preventDefault()
-  if (state !== 'connected' || (!channel && !previewReactions)) return
+  if (state !== 'connected' || (!channel && !previewReactions && !voicePreviewRoom)) return
 
   const input = document.querySelector('#message')
   const text = input.value.trim()
@@ -1016,6 +1085,7 @@ function refreshMessages(scroll = true) {
   list.classList.toggle('is-empty', !messages.length && !partnerTyping)
   const scrollTop = list.scrollTop
   list.innerHTML = transcriptTemplate()
+  voiceChat.attachPlayers(list)
   if (scroll) scrollMessages()
   else list.scrollTop = scrollTop
 }
@@ -1026,6 +1096,7 @@ function scrollMessages() {
 }
 
 async function closeCurrentRoom() {
+  clearVoice()
   clearLobbyTimers()
   clearTimeout(roomJoinTimer)
   roomJoinTimer = null
@@ -1057,6 +1128,13 @@ async function closeCurrentRoom() {
 }
 
 async function nextChat() {
+  if (voicePreviewRoom) {
+    clearVoice()
+    messages = []
+    replyTo = null
+    render()
+    return
+  }
   if (isStopping) return
   isStopping = true
   await closeCurrentRoom()
@@ -1069,6 +1147,14 @@ async function nextChat() {
 }
 
 async function leaveChat() {
+  if (voicePreviewRoom) {
+    clearVoice()
+    const url = new URL(location.href)
+    url.searchParams.delete('preview-voice')
+    if (embeddedChat) window.parent.location.assign('/chat')
+    else location.assign(url)
+    return
+  }
   if (isStopping) return
   isStopping = true
   await closeCurrentRoom()
@@ -1120,7 +1206,10 @@ if (window.visualViewport) {
   window.addEventListener('resize', updateVisualViewport, { passive: true })
 }
 
-if (previewReactions) {
+if (voicePreviewRoom) {
+  state = 'connected'
+  render()
+} else if (previewReactions) {
   state = 'connected'
   messages = [
     { id: 'demo-1', text: 'Ahoj! Kam chodíš v Nitre na kávu?', mine: false },
