@@ -6,7 +6,10 @@
     "api/news-automation.js":{"includeFiles":"node_modules/@fontsource/anton/files/*.woff","maxDuration":300},
     "api/drop-mp4.js":{"includeFiles":"node_modules/@napi-rs/canvas*/**","maxDuration":300}
   },
-  "crons": [{"path":"/api/news-automation","schedule":"0 6 * * *"}],
+  "redirects": [
+    {"source":"/news/:path*","destination":"/chat","permanent":false},
+    {"source":"/admin/news/:path*","destination":"/admin","permanent":false}
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -37,7 +40,6 @@
     {"source":"/space","destination":"/space.html"},
     {"source":"/links","destination":"/links.html"},
     {"source":"/events/:eventId/room","destination":"/space.html"},
-    {"source":"/news/:path*","destination":"/space.html"},
     {"source":"/unreleased-tells","destination":"/space.html"},
     {"source":"/unreleased-tells/:number","destination":"/space.html"},
     {"source":"/polls","destination":"/space.html"},

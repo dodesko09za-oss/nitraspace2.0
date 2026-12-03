@@ -89,7 +89,7 @@ async function matchingImage(file){
   return blob
 }
 
-function accountSettings(profile, blocked, user, admin) {
+function accountSettings(profile, blocked, user) {
   const displayName=profile.display_name||profile.username||'Tvoj profil'
   const interests=(profile.people_interests||[]).join(', ')
   const blockedRows=(blocked.data||[]).map(person=>`
@@ -124,7 +124,6 @@ function accountSettings(profile, blocked, user, admin) {
           <section class="ns-account-card" aria-labelledby="ns-account-access">
             <h2 id="ns-account-access">Prihlásenie</h2>
             <div class="ns-account-email"><span>E-mail účtu</span><strong>${html(user.email||'Prihlásený účet')}</strong></div>
-            ${admin?'<a class="ns-account-link" href="/admin/news" data-route>Redakčný admin <span aria-hidden="true">↗</span></a>':''}
             <button type="button" class="ns-account-logout" data-logout>Odhlásiť sa <span aria-hidden="true">→</span></button>
           </section>
           <section class="ns-account-card" aria-labelledby="ns-account-privacy">
@@ -165,7 +164,7 @@ async function account(){
   ])
   if(profileResult.error)throw profileResult.error
   const p=profileResult.data
-  content(accountSettings(p,blocked,state.user,state.admin))
+  content(accountSettings(p,blocked,state.user))
   const form=document.querySelector('[data-profile]');form.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(form));const result=await db.from('profiles').update({display_name:v.display_name.trim(),username:v.username.trim().toLowerCase(),bio:v.bio,people_interests:v.interests.split(',').map(t=>t.trim()).filter(Boolean).slice(0,8),discoverable:form.discoverable.checked}).eq('id',state.user.id);if(result.error)notice(result.error.message);else{window.dispatchEvent(new Event('community-privacy-change'));notice('Nastavenia uložené.')}}
   document.querySelector('[data-logout]').onclick=signOut
   document.querySelector('[data-delete-account]').onclick=async e=>{
