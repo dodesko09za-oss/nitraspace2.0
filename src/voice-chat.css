@@ -7,7 +7,7 @@ html .composer.has-voice {
   min-height: 42px;
   border: 1px solid #ffffff26;
   border-radius: 12px;
-  background: #17191f;
+  background: #111;
   color: #eee;
 }
 
@@ -16,13 +16,13 @@ html .composer.has-voice {
   place-items: center;
   align-self: stretch;
   padding: 0;
-  color: #a7ceff;
+  color: #fafafa;
 }
 
 .voice-mic svg { width: 21px; height: 21px; }
-.voice-mic:hover, .voice-panel button:hover { border-color: #9ebbdf; }
-.voice-mic.is-recording { color: #ff8296; }
-.voice-mic:focus-visible, .voice-panel button:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
+.voice-mic:hover, .voice-panel button:hover { border-color: #999; }
+.voice-mic.is-recording { color: #fff; }
+.voice-mic:focus-visible, .voice-panel button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .voice-panel {
   flex: 0 0 auto;
@@ -33,23 +33,22 @@ html .composer.has-voice {
   gap: 8px 12px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid #3b4658;
+  border: 1px solid #444;
   border-radius: 12px;
-  background: #11151e;
-  color: #ededf3;
+  background: #080808;
+  color: #fafafa;
   font: 13px/1.35 system-ui, sans-serif;
 }
 
 .voice-panel[hidden] { display: none; }
 .voice-status, .voice-actions { display: flex; align-items: center; gap: 8px; }
-.voice-status i { width: 8px; height: 8px; border-radius: 50%; background: #ff6884; }
-.voice-status time { font-variant-numeric: tabular-nums; color: #ffc2ce; }
+.voice-status time { font-variant-numeric: tabular-nums; color: #eee; }
 .voice-actions { margin-left: auto; }
 .voice-panel button { padding: 0 10px; white-space: nowrap; font: 600 12px system-ui, sans-serif; }
-.voice-panel .voice-primary { background: #dceaff; color: #131c2c; border-color: #dceaff; }
+.voice-panel .voice-primary { background: #fafafa; color: #111; border-color: #fafafa; }
 
 .chat-line:has(.voice-message) { max-width: min(94%, 370px); }
-.voice-message { display: grid; gap: 4px; font: 600 12px/1.35 system-ui, sans-serif; }
+.voice-message { display: block; white-space: normal; }
 
 @media (max-width: 640px) {
   html.aura-embed .composer.has-voice { grid-template-columns: minmax(0, 1fr) 42px auto; }
@@ -62,26 +61,23 @@ html .composer.has-voice {
 
 .voice-player {
   display: grid;
-  grid-template-columns: 35px minmax(0, 1fr) 40px;
+  grid-template-columns: 32px minmax(0, 1fr) 36px;
   align-items: center;
-  gap: 8px;
-  width: min(250px, 61vw);
+  gap: 5px;
+  width: min(var(--clip-width, 176px), 54vw);
+  max-width: 100%;
   min-width: 0;
-  color: #eef4ff;
+  color: #fafafa;
   font: 600 12px/1.2 system-ui, sans-serif;
 }
 
 .voice-panel .voice-player { flex: 1 1 210px; }
-.voice-message { display: block; }
-.chat-line:has(.voice-message) .message-bubble {
-  padding: 8px 10px;
-  background: #161a23;
-  border-color: #3a4354;
-  color: #eef4ff;
-}
-.chat-line.mine:has(.voice-message) .message-bubble {
-  background: linear-gradient(140deg, #203b62, #17243b);
-  border-color: #456a9c;
+html .chat-line:is(.mine, .theirs):has(.voice-message) .message-bubble {
+  padding: 4px 7px;
+  border-radius: 22px;
+  background: #090909;
+  border-color: #383838;
+  color: #fafafa;
 }
 
 .voice-player .voice-play, .voice-player .voice-speed {
@@ -95,16 +91,18 @@ html .composer.has-voice {
   cursor: pointer;
 }
 
-.voice-player .voice-play { background: #dceaff; color: #101b2d; }
-.voice-play svg { width: 19px; height: 19px; fill: currentColor; }
-.voice-player .voice-speed { background: #ffffff19; color: #f3f6ff; font-weight: 700; }
+.voice-player .voice-play { height: 32px; min-height: 32px; background: #fafafa; color: #111; }
+.voice-play svg { width: 18px; height: 18px; fill: currentColor; }
+.voice-player .voice-speed { background: transparent; color: #d6d6d6; font: 600 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.voice-speed span { display: grid; place-items: center; min-width: 29px; height: 18px; padding-inline: 2px; border-radius: 6px; background: #232323; }
+.voice-speed.is-faster span { background: #e4e4e4; color: #151515; }
 .voice-player button:hover { filter: brightness(1.13); }
 .voice-player button:focus-visible, .voice-waveform:focus-within {
-  outline: 2px solid #abd4ff;
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
-.voice-track { display: grid; min-width: 0; gap: 2px; }
+.voice-track { display: grid; min-width: 0; gap: 1px; }
 .voice-waveform { position: relative; border-radius: 5px; }
 .voice-waveform input {
   position: absolute;
@@ -121,15 +119,36 @@ html .composer.has-voice {
   grid-template-columns: repeat(34, minmax(0, 1fr));
   align-items: center;
   gap: 1px;
-  height: 24px;
-  color: #adc8f080;
+  height: 18px;
+  color: #aaa;
 }
 .voice-bars i {
   display: block;
   width: 100%;
-  height: calc(3px + 19px * var(--level, 0));
+  height: calc(2px + 16px * var(--level, 0));
   border-radius: 3px;
   background: currentColor;
 }
-.voice-bars .is-played { color: #dceaff; }
-.voice-time { color: #c3ccdc; font-size: 10px; font-variant-numeric: tabular-nums; }
+.voice-bars .is-played { color: #fafafa; }
+.voice-time { color: #bbb; font-size: 10px; font-variant-numeric: tabular-nums; }
+
+.composer:has(.voice-panel:not([hidden])) > :is(textarea, .voice-mic, .send-btn) { display: none; }
+.composer .voice-panel { grid-column: 1 / -1; align-self: center; padding: 3px 4px; gap: 4px; }
+.voice-panel:has(.voice-live) { flex-wrap: nowrap; border-radius: 24px; }
+.voice-live {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(28, minmax(0, 1fr));
+  align-items: center;
+  gap: 1px;
+  height: 28px;
+  min-width: 0;
+  overflow: hidden;
+}
+.voice-live i { height: calc(2px + 24px * var(--level, 0)); border-radius: 2px; background: #fafafa; }
+.voice-status { padding-inline-end: 3px; }
+.voice-panel [data-voice] svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+html .composer .voice-panel button[data-voice] { display: grid; place-items: center; min-width: 38px; min-height: 38px; padding: 0 5px; border-radius: 50%; }
+html .composer .voice-panel button[data-voice="send"] { background: #fff; color: #101010; border-color: #fff; }
+html .composer .voice-panel button[data-voice="cancel"] { background: transparent; color: #ccc; border-color: transparent; }
+.voice-panel .voice-player { width: 100%; }

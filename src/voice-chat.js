@@ -11,6 +11,10 @@ export function voiceControls() {
   return `<button class="voice-mic" type="button" aria-label="Nahrať hlasovku" title="Nahrať hlasovku">${microphone}</button>`
 }
 
+const cancelButton = '<button type="button" data-voice="cancel" aria-label="Zahodiť hlasovku" title="Zahodiť hlasovku"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7m4-7v7"/></svg></button>'
+const sendButton = '<button class="voice-primary" type="button" data-voice="send" aria-label="Odoslať hlasovku" title="Odoslať hlasovku"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 5 16 7-16 7 3-7-3-7Zm3 7h13"/></svg></button>'
+const liveBars = 28
+
 export function createVoiceChat(sendAudio, onMessage) {
   const players = new Map()
   let mic, panel
@@ -20,6 +24,32 @@ export function createVoiceChat(sendAudio, onMessage) {
   let failure = ''
   let generation = 0
   let retryId
+  let meterContext, meterTimer
+
+  function stopMeter() {
+    clearInterval(meterTimer)
+    if (meterContext) void meterContext.close().catch(() => {})
+    meterContext = null
+  }
+
+  function startMeter(stream) {
+    if (!meterContext) return
+    try {
+      const analyser = meterContext.createAnalyser()
+      analyser.fftSize = 1024
+      meterContext.createMediaStreamSource(stream).connect(analyser)
+      const samples = new Uint8Array(analyser.fftSize)
+      const levels = Array(liveBars).fill(0)
+      meterTimer = setInterval(() => {
+        analyser.getByteTimeDomainData(samples)
+        let energy = 0
+        for (const sample of samples) energy += ((sample - 128) / 128) ** 2
+        levels.shift()
+        levels.push(Math.min(1, 3 * Math.sqrt(energy / samples.length)))
+        panel.querySelectorAll('.voice-live i').forEach((bar, i) => bar.style.setProperty('--level', levels[i]))
+      }, 65)
+    } catch { stopMeter() }
+  }
 
   function clearDraft() {
     if (draftUrl) URL.revokeObjectURL(draftUrl)
@@ -32,6 +62,7 @@ export function createVoiceChat(sendAudio, onMessage) {
   }
 
   function clearRecording() {
+    stopMeter()
     clearInterval(clock)
     clearTimeout(timer)
     if (!capture) return
@@ -63,21 +94,21 @@ export function createVoiceChat(sendAudio, onMessage) {
     mic.classList.toggle('is-recording', mode === 'recording')
     mic.disabled = mode !== 'idle'
     panel.hidden = mode === 'idle' && !failure
-    const cancel = '<button type="button" data-voice="cancel">Zahodiť</button>'
     if (mode === 'permission') {
-      panel.innerHTML = `<span role="status">Povoľ prístup k mikrofónu.</span>${cancel}`
+      panel.innerHTML = `<span role="status">Povoľ prístup k mikrofónu.</span>${cancelButton}`
     } else if (mode === 'recording') {
-      panel.innerHTML = `<span class="voice-status" aria-label="Nahráva sa"><i aria-hidden="true"></i><time>${secondsLabel()}</time></span>
-        <div class="voice-actions">${cancel}<button class="voice-primary" type="button" data-voice="send">Odoslať</button></div>`
+      panel.innerHTML = `${cancelButton}<span class="voice-status" aria-label="Nahráva sa"><time>${secondsLabel()}</time></span>
+        <span class="voice-live" aria-hidden="true">${'<i></i>'.repeat(liveBars)}</span>${sendButton}`
     } else if (mode === 'sending') {
       panel.innerHTML = '<span role="status">Odosiela sa…</span>'
     } else if (mode === 'ready') {
       panel.innerHTML = `
-        <div class="voice-actions">${cancel}<button class="voice-primary" type="button" data-voice="send">Odoslať</button></div>`
+        <div class="voice-actions">${cancelButton}${sendButton}</div>`
       draftPlayer ??= createVoicePlayer(draftUrl, draftDuration, 'Náhľad hlasovej správy')
       panel.prepend(draftPlayer)
     } else {
       panel.textContent = failure
+      if (failure) panel.insertAdjacentHTML('beforeend', '<button type="button" data-voice="cancel">Zavrieť</button>')
     }
   }
 
@@ -99,6 +130,13 @@ export function createVoiceChat(sendAudio, onMessage) {
     paint()
     let stream
     try {
+      const Audio = window.AudioContext || window.webkitAudioContext
+      if (Audio) {
+        try {
+          meterContext = new Audio()
+          void meterContext.resume().catch(() => {})
+        } catch { stopMeter() }
+      }
       stream = await navigator.mediaDevices.getUserMedia({audio: true})
       if (attempt !== generation) {
         stopTracks(stream)
@@ -114,6 +152,7 @@ export function createVoiceChat(sendAudio, onMessage) {
       recorder.onstop = () => {
         stopTracks(stream)
         if (capture !== recorder) return
+        stopMeter()
         capture = null
         clearInterval(clock)
         clearTimeout(timer)
@@ -137,6 +176,7 @@ export function createVoiceChat(sendAudio, onMessage) {
       startedAt = Date.now()
       mode = 'recording'
       paint()
+      startMeter(stream)
       panel.querySelector('[data-voice="send"]').focus()
       clock = setInterval(() => {
         const label = panel.querySelector('time')

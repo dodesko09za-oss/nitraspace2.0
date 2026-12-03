@@ -333,11 +333,11 @@ function renderChat() {
         </div>
 
         <div class="reply-preview" id="reply-preview" hidden></div>
-        ${state === "connected" ? '<div class="voice-panel" id="voice-panel" hidden></div>' : ''}
         <div class="controls">
           <button id="next" class="next-btn" type="button" ${genderSelectionEnabled && state === 'choosing' ? 'disabled' : ''}>${genderSelectionEnabled && state === 'choosing' ? 'HĽADAŤ' : 'ĎALŠÍ'}</button>
 
           <form id="composer" class="composer${state === "connected" ? " has-voice" : ""}">
+            ${state === "connected" ? '<div class="voice-panel" id="voice-panel" hidden></div>' : ''}
             <label class="sr-only" for="message">Správa</label>
             <textarea
               id="message"

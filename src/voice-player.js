@@ -33,6 +33,10 @@ async function decodeWaveform(url) {
 export function createVoicePlayer(url, durationHint, label) {
   const player = document.createElement('div')
   player.className = 'voice-player'
+  function sizeBubble(seconds) {
+    player.style.setProperty('--clip-width', (152 + Math.min(30, Math.max(0, seconds || 0)) * 1.6) + 'px')
+  }
+  sizeBubble(durationHint)
   player.setAttribute('role', 'group')
   player.setAttribute('aria-label', label)
   player.innerHTML = `
@@ -45,7 +49,7 @@ export function createVoicePlayer(url, durationHint, label) {
       </div>
       <time class="voice-time"></time>
     </div>
-    <button class="voice-speed" type="button" aria-label="Rýchlosť prehrávania 1×. Zmeniť rýchlosť.">1×</button>`
+    <button class="voice-speed" type="button" aria-label="Rýchlosť prehrávania 1×. Zmeniť rýchlosť."><span>1×</span></button>`
 
   const audio = player.querySelector('audio')
   const play = player.querySelector('.voice-play')
@@ -97,7 +101,8 @@ export function createVoicePlayer(url, durationHint, label) {
   speed.onclick = () => {
     rate = (rate + 1) % rates.length
     audio.playbackRate = rates[rate]
-    speed.textContent = speedLabel(rates[rate])
+    speed.firstElementChild.textContent = speedLabel(rates[rate])
+    speed.classList.toggle('is-faster', rate !== 0)
     speed.setAttribute('aria-label', 'Rýchlosť prehrávania ' + speed.textContent + '. Zmeniť rýchlosť.')
   }
 
@@ -106,6 +111,7 @@ export function createVoicePlayer(url, durationHint, label) {
   void decodeWaveform(url).then(shape => {
     if (!shape?.duration || play.disabled) return
     duration = shape.duration
+    sizeBubble(duration)
     bars.forEach((bar, index) => bar.style.setProperty('--level', shape.levels[index]))
     sync()
   }).catch(() => {})
