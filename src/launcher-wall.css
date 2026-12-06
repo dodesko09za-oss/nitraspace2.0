@@ -1,0 +1,14 @@
+.wall .moving-wall{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.wall:has(.moving-wall)::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#100b1561,transparent 43%,#100b1559);pointer-events:none}
+#wall-toggle{display:inline-grid;place-items:center;min-width:30px;min-height:26px;margin-left:5px;padding:0 6px;border:1px solid #fff5;border-radius:20px;background:#0006;color:#fff;font:inherit;cursor:pointer}
+#wall-toggle:focus-visible{outline:2px solid white;outline-offset:3px}
+.phone .linktree-link{--top:#555;--base:#101010;gap:1.2cqw;min-height:44px}
+.phone .linktree-icon{width:12.4cqw;color:#fff;filter:grayscale(1)}
+.phone .linktree-icon svg{width:66%;height:66%}
+.phone .tells-link .linktree-icon{font-size:8.6cqw}
+.phone .weather{align-self:start;justify-self:start;width:100%;max-width:36cqw;min-height:24cqw;aspect-ratio:auto;padding:2.6cqw;border-radius:4cqw;background:linear-gradient(145deg,#505050,#191919);box-shadow:inset 0 1px #fff4,0 2px 6px #0005}
+.phone .city{font-size:3.5cqw}
+.phone .weather b{font-size:7.5cqw}
+.phone .weather-summary{font-size:2.7cqw}
+.phone .credit{font-size:2.1cqw;color:#ddd}
+.phone .dock{padding-block:2.4cqw 2.2cqw}
