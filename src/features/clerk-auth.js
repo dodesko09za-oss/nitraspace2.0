@@ -48,8 +48,10 @@ export async function getClerk() {
     throw new Error('Clerk nastavenie vo Verceli: do VITE_CLERK_PUBLISHABLE_KEY skopíruj iba jeden verejný pk_live_ kľúč. Tajný sk_live_ kľúč patrí samostatne do CLERK_SECRET_KEY.')
   }
   clerkPromise = (async () => {
-    const { Clerk } = await import('@clerk/clerk-js')
-    const ClerkUI = await loadClerkUi(publishableKey)
+    const [{ Clerk }, ClerkUI] = await Promise.all([
+      import('@clerk/clerk-js'),
+      loadClerkUi(publishableKey),
+    ])
     const clerk = new Clerk(publishableKey)
     await clerk.load({ ui: { ClerkUI } })
     const callbackParams = new URLSearchParams(location.search)

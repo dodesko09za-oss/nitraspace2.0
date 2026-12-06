@@ -2,7 +2,7 @@ import {html} from './shared.js'
 import {clerkPublishableKeyExists,getClerk,signOutAccount,syncClerkSessionToSupabase} from './clerk-auth.js'
 export let db
 export const state={user:null,admin:false,generation:0,needsProfile:false,clerkUser:null,clerkError:null}
-let navigateHost=()=>{},cleanups=[],initialised=false,signingOut=false
+let navigateHost=()=>{},cleanups=[],authReady,adminReady,signingOut=false
 export function content(markup){const el=document.querySelector('#feature-content');if(el)el.innerHTML=markup}
 export function notice(message){const el=document.querySelector('#feature-notice');if(el)el.textContent=message}
 export function navigate(url){navigateHost(url)}
@@ -25,8 +25,13 @@ export async function signOut(destination='/chat'){
     signingOut=false
   }
 }
-export async function initialise(client,go){
-  db=client;navigateHost=go;if(initialised||!db)return;initialised=true
+export async function initialise(client,go,{waitForAdmin=true}={}){
+  db=client;navigateHost=go;if(!db)return
+  authReady??=restoreSession()
+  await authReady
+  if(waitForAdmin)await adminReady
+}
+async function restoreSession(){
   state.user=null
   if(clerkPublishableKeyExists()){
     try{
@@ -52,11 +57,11 @@ export async function initialise(client,go){
     const session=await db.auth.getSession()
     state.user=session.data.session?.user||null
   }
-  await refreshAdmin(); announceAuth()
+  adminReady=refreshAdmin().catch(()=>{state.admin=false}).then(announceAuth)
   // Auth callbacks run while the session lock is held. Database requests
   // acquire that same lock, so defer them until the callback has returned.
-  db.auth.onAuthStateChange((_event,next)=>{
-    if(signingOut)return
+  db.auth.onAuthStateChange((event,next)=>{
+    if(signingOut||event==='INITIAL_SESSION')return
     const user=next?.user
     const linked=state.clerkUser&&user?.app_metadata?.auth_provider==='clerk'&&user.app_metadata.clerk_user_id===state.clerkUser.id
     state.user=user&&(!clerkPublishableKeyExists()||(!state.clerkError&&linked))?user:null
@@ -69,13 +74,23 @@ export async function mount(client,path,go){
   if(/^\/admin\/news(?:[/?]|$)/.test(path)){location.replace('/admin');return}
   const generation=state.generation
   try{
+    if(/^\/unreleased-tells(?:\/\d{1,15})?\/?$/.test(path)){
+      const [tells]=await Promise.all([
+        import('./unreleased-tells.js'),
+        initialise(client,go,{waitForAdmin:false}),
+      ])
+      if(generation!==state.generation)return
+      if(!db)throw new Error('Pripojenie Supabase nie je nastavené.')
+      await tells.renderTells(path)
+      sessionStorage.removeItem('nitra-feature-reload:'+path)
+      return
+    }
     await initialise(client,go);if(generation!==state.generation)return
     if(!db)throw new Error('Pripojenie Supabase nie je nastavené.')
     if(path==='/board'||path==='/admin/drops'){const m=await import('./drops.js');if(generation===state.generation)await m.renderDrops()}
     else if(path.startsWith('/admin')){const m=await import('./editorial-admin.js');if(generation===state.generation)await m.renderAdmin(path)}
     else if(path==='/people'){const m=await import('./matching-deck.js');if(generation===state.generation)await m.renderMatching()}
     else if(path==='/polls'){const m=await import('./polls.js');if(generation===state.generation)await m.renderPolls()}
-    else if(/^\/unreleased-tells(?:\/\d{1,15})?\/?$/.test(path)){const m=await import('./unreleased-tells.js');if(generation===state.generation)await m.renderTells(path)}
     else if(path==='/activity'){const m=await import('./activity.js');if(generation===state.generation)await m.renderActivity()}
     else {const m=await import('./social.js');if(generation===state.generation)await m.renderSocial(path)}
     sessionStorage.removeItem('nitra-feature-reload:'+path)

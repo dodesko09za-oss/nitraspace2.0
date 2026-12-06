@@ -158,15 +158,13 @@ export async function renderTells(path=dropsPath) {
     try {
       const offset = posts.childElementCount
       const rows = await checked(db.from('unreleased_tells')
-        .select('id,photo_path,body,created_at,drop_number,title,tell_likes(count),tell_comments(count)')
+        .select('id,photo_path,body,tell_likes(count),tell_comments(count),my_likes:tell_likes(tell_id)')
+        .eq('my_likes.user_id',userId)
         .eq('release_number',drop.number).order('release_position').order('created_at').order('id').range(offset, offset + pageSize))
-      const page = rows.slice(0, pageSize)
-      const likes = page.length ? await checked(db.from('tell_likes').select('tell_id')
-        .eq('user_id', userId).in('tell_id', page.map(row => row.id))) : []
-      const mine = new Set(likes.map(row => row.tell_id))
-      for (const row of page) {
+      if(!root.isConnected)return
+      for (const row of rows.slice(0,pageSize)) {
         if (posts.querySelector(`[data-id="${row.id}"]`)) continue
-        posts.insertAdjacentHTML('beforeend', card(row, mine.has(row.id)))
+        posts.insertAdjacentHTML('beforeend', card(row, row.my_likes.length > 0))
         if (root.isConnected) watch(posts.lastElementChild)
       }
       more.hidden = rows.length <= pageSize
