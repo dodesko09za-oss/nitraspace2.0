@@ -7,6 +7,7 @@ import {createClient} from '@supabase/supabase-js'
 import {handleGeneration} from './server/news-generation.js'
 import { handleEditorialDiscovery } from './server/editorial-discovery.js'
 import { handleAuthBridge } from './server/auth-bridge.js'
+import newsPhoto from './api/instagram-news-photo.js'
 import dropMp4 from './api/drop-mp4.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -18,11 +19,39 @@ export default ({mode}) => {
   // to contact a private computer.
   const editorialEnv=mode==='development'?{...env,LOCAL_OLLAMA_MODEL:env.LOCAL_OLLAMA_MODEL||'qwen3:4b'}:env
   return {
+  server: {
+    proxy: {
+      '^/api/admin-session$': {
+        target: 'https://www.nitraspace.sk',
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', (outgoing, req) => {
+            outgoing.setHeader('Origin', 'https://www.nitraspace.sk')
+            outgoing.removeHeader('Authorization')
+            const cookie = (req.headers.cookie || '').split(';').map(value => value.trim()).find(value => value.startsWith('nitra_admin='))
+            if (cookie) outgoing.setHeader('Cookie', cookie)
+            else outgoing.removeHeader('Cookie')
+          })
+        },
+        bypass(req) {
+          const host = req.headers.host || ''
+          const local = /^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(host)
+          const peer = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+          const validOrigin = ['http://' + host, 'https://' + host].includes(req.headers.origin)
+          if (!local || !peer || !['GET', 'POST'].includes(req.method) ||
+              (req.method === 'POST' && !validOrigin)) {
+            return false
+          }
+        }
+      }
+    }
+  },
   plugins: [{name:'existing-site-routes',configureServer(server){
     // Local preview uses the same FFmpeg handler as production so MP4 export
     // does not fail merely because the app is running through Vite.
     process.env.VITE_SUPABASE_URL ||= env.VITE_SUPABASE_URL
     process.env.VITE_SUPABASE_ANON_KEY ||= env.VITE_SUPABASE_ANON_KEY
+    server.middlewares.use('/api/instagram-news-photo', newsPhoto)
     server.middlewares.use('/api/drop-mp4',(req,res)=>{
       // Vercel decorates ServerResponse with these helpers; Vite does not.
       res.status=code=>{res.statusCode=code;return res}
@@ -63,7 +92,7 @@ export default ({mode}) => {
       const result=await handleAuthBridge({authorization:req.headers.authorization,origin:req.headers.origin,profile:body.profile,env:{...env,...process.env}})
       res.statusCode=result.status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(result.body))
     })
-    server.middlewares.use((req,_res,next)=>{if(req.url==='/'||req.url.startsWith('/?'))req.url='/index.html';else if(/^\/links(\?|$)/.test(req.url))req.url='/links.html';else if(/^\/random(\?|$)/.test(req.url))req.url='/random.html';else if(/^\/(space|chat)(\?|$)/.test(req.url))req.url='/space.html';else if(/^\/(news|polls|people|messages|account|activity|admin|unreleased-tells)(\/|\?|$)/.test(req.url))req.url='/space.html';next()})
+    server.middlewares.use((req,_res,next)=>{if(req.url==='/'||req.url.startsWith('/?'))req.url='/index.html';else if(/^\/links(\?|$)/.test(req.url))req.url='/links.html';else if(/^\/random(\?|$)/.test(req.url))req.url='/random.html';else if(/^\/(space|chat)(\?|$)/.test(req.url))req.url='/space.html';else if(/^\/admin\/?(\?|$)/.test(req.url))req.url='/social.html';else if(/^\/(news|polls|people|messages|account|activity|admin|unreleased-tells)(\/|\?|$)/.test(req.url))req.url='/space.html';next()})
   }}],
   optimizeDeps: {
     exclude: ['@supabase/supabase-js']

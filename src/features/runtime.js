@@ -70,7 +70,12 @@ async function restoreSession(){
   })
 }
 export async function mount(client,path,go){
-  if(/^\/news(?:\/|$)/.test(path)){go('/chat');return}
+  if(path==='/news'||path==='/news/'){
+    const root=document.querySelector('#feature-content')
+    const {renderInstagramNews}=await import('./instagram-news.js')
+    if(root?.isConnected)await renderInstagramNews(client,root)
+    return
+  }
   if(/^\/admin\/news(?:[/?]|$)/.test(path)){location.replace('/admin');return}
   const generation=state.generation
   try{

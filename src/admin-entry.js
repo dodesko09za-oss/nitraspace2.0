@@ -1,4 +1,5 @@
 import { schools, instagramInvite } from './school-invites.js'
+import {setupNewsAdmin} from './instagram-news-admin.js'
 import './admin-panel.css'
 import {createClient} from '@supabase/supabase-js'
 import {publishBatch,cropPhoto} from './features/tell-batch.js'
@@ -23,7 +24,7 @@ async function start(){
  const tokens=await session({exchange:true})
  const login=await db.auth.setSession(tokens)
  if(login.error)throw login.error
- const sections={schools:'Školy',events:'Eventy',tells:'Unreleased Drops',users:'Používatelia',activity:'Aktivita účtov',stats:'Štatistiky'}
+ const sections={news:'News',schools:'Školy',events:'Eventy',tells:'Unreleased Drops',users:'Používatelia',activity:'Aktivita účtov',stats:'Štatistiky'}
  const shell=document.createElement('main')
  shell.className='admin-workspace'
  shell.innerHTML=`
@@ -38,6 +39,7 @@ async function start(){
      <header class="admin-heading"><h1></h1></header>
      <div class="admin-content">
        <p id="admin-msg" role="status"></p>
+       <section data-panel="news"><form><label>Odkaz na Instagram<input type="url" name="url" placeholder="https://www.instagram.com/p/…" required></label><button class="admin-primary">Pridať príspevok</button></form><p role="status"></p><ul></ul></section>
        <section data-panel="schools">
          <form id="school-invites">
            <label>Škola <select name="school_id">${schools.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label>
@@ -316,6 +318,7 @@ async function start(){
  }
  inviteForm.onsubmit=event=>{event.preventDefault();void saveInvite()}
  schoolRemove.onclick=()=>saveInvite(true)
+ const loadInstagramNews=setupNewsAdmin(shell.querySelector('[data-panel=news]'),db)
  async function view(){
  const requested=location.hash.slice(1)
  const id=Object.hasOwn(sections,requested)?requested:'events'
@@ -327,6 +330,7 @@ async function start(){
  for(const panel of shell.querySelectorAll('[data-panel]'))panel.hidden=panel.dataset.panel!==id
  root.hidden=!['events','stats'].includes(id)
  if(!root.hidden)await legacy.showAdminEvents(id==='stats',db)
+ if(id==='news')await loadInstagramNews()
  if(id==='schools')await loadInvites()
  if(['users','activity'].includes(id))await users(id)}
  const refresh=()=>view().catch(err=>msg.textContent=err.message)

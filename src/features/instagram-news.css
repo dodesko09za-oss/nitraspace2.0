@@ -1,0 +1,34 @@
+.ig-news{max-width:440px;margin:auto;padding:clamp(16px,4vw,48px) 0;color:#f6f6f6}
+.ig-news>header{position:static;height:auto;background:none;padding:0;border:0;margin:0 0 clamp(16px,3vw,32px)}
+.ig-news h1{margin:0;font-size:clamp(44px,7vw,80px);line-height:1;letter-spacing:-.04em}
+.ig-news h1 span{color:#8fa4bf}
+.ig-news-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(12px,2vw,24px);align-items:start}
+.ig-news-grid figure{margin:0;overflow:hidden;border-radius:12px;background:#111;width:100%}
+.ig-news-grid img{display:block;width:100%;height:auto}
+.ig-news button[hidden]{display:none}
+.ig-news-grid figure button{width:100%;min-height:120px;color:#ddd}
+@media(max-width:759px){
+  .ig-news{padding:12px 0;max-width:min(76vw,320px)}
+  .ig-news>header{margin-bottom:14px}
+  .ig-news h1{font-size:32px}
+  .ig-news-grid{gap:16px}
+  .ig-news-grid figure{border-radius:8px}
+}
+.ig-news-grid figure a{display:block}.ig-news-grid figure a:focus-visible{outline:2px solid white;outline-offset:-3px}
+.ig-news .ig-news-grid figure{
+  box-sizing:border-box;
+  padding:clamp(7px,2vw,11px);
+  border:1px solid #44454a;
+  border-radius:18px;
+  background:linear-gradient(145deg,#27282c,#141517 52%,#202124);
+  box-shadow:inset 0 1px 0 #ffffff12,0 6px 18px #0005;
+}
+.ig-news-grid figure a{overflow:hidden;border-radius:10px;background:#0d0e10}
+.ig-news-grid figure a:focus-visible{outline-offset:2px}
+.ig-news-grid figure a:active{opacity:.9}
+.ig-news .ig-news-grid figure{padding:0;background:#121214;border-color:#333337}
+.ig-post-author{display:flex;align-items:center;gap:10px;padding:12px 14px;font:600 14px/1.3 system-ui,sans-serif}
+.ig-news-grid .ig-post-author img{width:36px;height:36px;object-fit:contain;box-sizing:border-box;padding:3px;border-radius:50%;border:1px solid #444;background:#050505}
+.ig-news-grid figure a{border-radius:0}
+.ig-news-grid figure .ig-post-source{padding:14px;background:transparent;color:#d9e7fc;font:550 13px/1.4 system-ui,sans-serif}
+.ig-post-source:hover{text-decoration:underline}

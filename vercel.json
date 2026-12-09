@@ -7,7 +7,7 @@
     "api/drop-mp4.js":{"includeFiles":"node_modules/@napi-rs/canvas*/**","maxDuration":300}
   },
   "redirects": [
-    {"source":"/news/:path*","destination":"/chat","permanent":false},
+    {"source":"/news/:slug/:path*","destination":"/chat","permanent":false},
     {"source":"/admin/news/:path*","destination":"/admin","permanent":false}
   ],
   "headers": [
@@ -35,6 +35,7 @@
     }
   ],
   "rewrites": [
+    {"source":"/news","destination":"/space.html"},
     {"source":"/sukromie","destination":"/sukromie.html"},
     {"source":"/random","destination":"/random.html"},
     {"source":"/space","destination":"/space.html"},
